@@ -87,9 +87,16 @@ This creates the private web address (URL) that your browser extension sends you
    - **Who has access:** **`Anyone`**
      > **Is "Anyone" safe?** Yes! Google requires "Anyone" so your browser extension can reach the Web App without breaking on Google OAuth sign-in screens. Your script rejects every request unless it includes your private **256-bit Secret Token** (`k2s_...`) sent inside the encrypted HTTPS POST body, enforces brute-force rate limiting, and has no endpoint that reads your book titles or personal notes.
 5. Click **Deploy**.
-6. Under **Web app**, click **Copy** next to the URL.
+6. **If Google asks you to authorize access a second time (common!):**
+   - Click **Authorize access**.
+   - Choose your Google account.
+   - Just like in Step 3, Google will show the **"Google hasn't verified this app"** warning because this is your own private Web App deployment:
+     - Click **Advanced** (bottom-left of the warning box).
+     - Click **Go to Kindle-to-Sheets Sync (unsafe)** at the bottom.
+     - Click **Allow**.
+7. Under **Web app**, click **Copy** next to the URL.
    - Double-check that it starts with `https://script.google.com/macros/s/` and **ends with `/exec`**.
-7. Click **Done**.
+8. Click **Done**.
 
 ---
 
