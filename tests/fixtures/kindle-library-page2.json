@@ -1,0 +1,22 @@
+{
+  "itemsList": [
+    {
+      "asin": "B08PRIME01",
+      "title": "The Housemaid",
+      "authors": ["McFadden, Freida:"],
+      "originType": "PRIME_READING",
+      "resourceType": "EBOOK",
+      "percentageRead": 100,
+      "readStatus": "READ"
+    },
+    {
+      "asin": "B09SAMPLE1",
+      "title": "Dune (Sample)",
+      "authors": ["Herbert, Frank:"],
+      "originType": "SAMPLE",
+      "resourceType": "SAMPLE",
+      "percentageRead": 5
+    }
+  ],
+  "totalCount": 6
+}

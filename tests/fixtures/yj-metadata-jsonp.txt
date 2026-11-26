@@ -1,0 +1,7 @@
+loadMetadata({
+  "asin": "B08FHBV4ZX",
+  "title": "Project Hail Mary",
+  "startPosition": 0,
+  "endPosition": 7500,
+  "pageCount": 496
+});

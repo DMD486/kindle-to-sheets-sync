@@ -1,0 +1,9 @@
+{
+  "asin": "B08FHBV4ZX",
+  "metadataUrl": "https://k4wyjmetadata.s3.amazonaws.com/books2/B08FHBV4ZX/YJmetadata.jsonp?X-Amz-Signature=mock",
+  "lastPageReadData": {
+    "position": 4875,
+    "syncTime": 1728023336000
+  },
+  "contentChecksum": "abc123def456"
+}

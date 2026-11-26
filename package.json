@@ -1,0 +1,11 @@
+{
+  "name": "kindle-to-sheets-sync",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Zero-cost, self-hosted browser extension and Google Apps Script backend to sync your Amazon Kindle library (including reading progress and Libby/OverDrive library loans) to Google Sheets.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build:dist": "node scripts/package-extensions.mjs"
+  }
+}

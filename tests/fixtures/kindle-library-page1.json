@@ -1,0 +1,42 @@
+{
+  "itemsList": [
+    {
+      "asin": "B08FHBV4ZX",
+      "title": "Project Hail Mary",
+      "authors": ["Weir, Andy:"],
+      "originType": "PURCHASE",
+      "resourceType": "EBOOK",
+      "percentageRead": 0,
+      "webReaderUrl": "https://read.amazon.com/?asin=B08FHBV4ZX"
+    },
+    {
+      "asin": "B09LIBBY01",
+      "title": "Tomorrow, and Tomorrow, and Tomorrow",
+      "authors": ["Zevin, Gabrielle:"],
+      "originType": "PUBLIC_LIBRARY",
+      "resourceType": "EBOOK",
+      "percentageRead": 0,
+      "lastPageReadData": {
+        "syncTime": 1728023336000
+      }
+    },
+    {
+      "asin": "B07KU00001",
+      "title": "Cradle: Unsouled",
+      "authors": ["Will Wight"],
+      "originType": "KINDLE_UNLIMITED",
+      "resourceType": "EBOOK",
+      "percentageRead": 42
+    },
+    {
+      "asin": "PDOC999001",
+      "title": "Quarterly Reading Notes",
+      "authors": ["Self"],
+      "originType": "PERSONAL_DOCUMENT",
+      "resourceType": "PDOC",
+      "percentageRead": 0
+    }
+  ],
+  "paginationToken": "token_page_2_abc123",
+  "totalCount": 6
+}

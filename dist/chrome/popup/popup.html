@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kindle-to-Sheets Sync</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <img src="../icons/icon-48.png" alt="" width="28" height="28" class="brand-icon">
+      <div>
+        <h1 class="brand-title">Kindle-to-Sheets Sync</h1>
+        <p class="brand-sub">Self-hosted · Private · Zero-cost</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Extension views">
+      <button
+        type="button"
+        id="tabSyncBtn"
+        class="tab-btn"
+        role="tab"
+        aria-selected="true"
+        aria-controls="panelSync"
+      >Sync</button>
+      <button
+        type="button"
+        id="tabSetupBtn"
+        class="tab-btn"
+        role="tab"
+        aria-selected="false"
+        aria-controls="panelSetup"
+      >Settings</button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <!-- ===================================================================
+         SYNC TAB (Default once configured)
+         =================================================================== -->
+    <section id="panelSync" class="panel" role="tabpanel" aria-labelledby="tabSyncBtn">
+      <!-- Persistent Auto-Sync Error Banner (stays visible until explicitly cleared or sync succeeds) -->
+      <div id="persistentErrorBanner" class="alert alert-persistent-error hidden" role="alert">
+        <div class="reminder-banner-body">
+          <strong id="persistentErrorTitle">Auto-sync failed — Action needed</strong>
+          <p id="persistentErrorText"></p>
+          <small id="persistentErrorMeta" class="persistent-error-meta"></small>
+        </div>
+        <div class="reminder-banner-actions">
+          <button type="button" id="persistentErrorFixBtn" class="btn btn-primary btn-sm hidden">Open Settings</button>
+          <button type="button" id="persistentErrorRetryBtn" class="btn btn-secondary btn-sm">Retry Now</button>
+          <button type="button" id="persistentErrorClearBtn" class="btn btn-ghost btn-sm">Clear Error</button>
+        </div>
+      </div>
+
+      <!-- Persistent Overdue Sync Reminder Banner -->
+      <div id="reminderBanner" class="alert alert-reminder hidden" role="alert">
+        <div class="reminder-banner-body">
+          <strong>Time to sync your Kindle library</strong>
+          <p id="reminderBannerText"></p>
+        </div>
+        <div class="reminder-banner-actions">
+          <button type="button" id="reminderSyncNowBtn" class="btn btn-primary btn-sm">Sync Now</button>
+          <button type="button" id="reminderDismissBtn" class="btn btn-secondary btn-sm">Dismiss until next cycle</button>
+        </div>
+      </div>
+
+      <!-- Setup needed notice -->
+      <div id="notConfiguredBanner" class="alert alert-info hidden" role="status">
+        <p><strong>Google Sheet not connected yet.</strong> Complete the 3-step setup in Settings to sync to Google Sheets, or click <em>Download CSV Backup</em> below to export locally.</p>
+        <button type="button" id="goToSetupBtn" class="btn btn-secondary btn-sm">Open Settings</button>
+      </div>
+
+      <!-- Amazon login required prompt -->
+      <div id="authBanner" class="alert alert-warn hidden" role="alert">
+        <p id="authBannerText">Please sign in to Kindle Cloud Reader first, then click Sync again.</p>
+        <button type="button" id="openKindleLoginBtn" class="btn btn-primary btn-sm">Open Kindle Cloud Reader &amp; Sign In</button>
+      </div>
+
+      <!-- Error alert -->
+      <div id="errorBanner" class="alert alert-error hidden" role="alert">
+        <p id="errorBannerText"></p>
+      </div>
+
+      <!-- Non-fatal warning banner -->
+      <div id="warningBanner" class="alert alert-warn hidden" role="status">
+        <strong>Completed with notices:</strong>
+        <ul id="warningList" class="warning-list"></ul>
+      </div>
+
+      <!-- Primary Action Area -->
+      <div class="action-bar">
+        <button type="button" id="syncBtn" class="btn btn-primary btn-lg">
+          Sync Kindle Library
+        </button>
+        <button type="button" id="cancelSyncBtn" class="btn btn-danger btn-lg hidden">
+          Cancel Sync
+        </button>
+      </div>
+
+      <!-- Optional Open My Sheet button -->
+      <div id="openSheetRow" class="open-sheet-row hidden">
+        <button type="button" id="openSheetBtn" class="btn btn-secondary btn-full">
+          Open My Google Sheet ↗
+        </button>
+      </div>
+
+      <!-- Live Progress Box -->
+      <div id="progressCard" class="card progress-card hidden" aria-live="polite">
+        <div class="progress-header">
+          <span id="progressMessage" class="progress-text">Checking Amazon login...</span>
+          <span id="progressPercent" class="progress-pct">0%</span>
+        </div>
+        <progress id="progressBar" max="100" value="0"></progress>
+        <ol class="step-tracker" aria-label="Sync stages">
+          <li data-stage="auth">Login</li>
+          <li data-stage="stage1">Library</li>
+          <li data-stage="stage2">Progress</li>
+          <li data-stage="stage3">Loans</li>
+          <li data-stage="sheets">Sheet</li>
+        </ol>
+      </div>
+
+      <!-- Sync Options -->
+      <fieldset class="card options-card">
+        <legend class="card-title">Sync Options</legend>
+        <label class="toggle-row">
+          <input type="checkbox" id="optIncludeProgress" checked>
+          <span>
+            <strong>Include reading progress (%)</strong>
+            <small>Fetches accurate % read for new or recently read books</small>
+          </span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="optIncludeLoans" checked>
+          <span>
+            <strong>Include returned library loans</strong>
+            <small>Checks Amazon Content Library for returned Libby/OverDrive books</small>
+          </span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="optForceFull">
+          <span>
+            <strong>Force full re-sync</strong>
+            <small>Re-checks progress for every book (slower for large libraries)</small>
+          </span>
+        </label>
+      </fieldset>
+
+      <!-- Results Summary Card -->
+      <div id="summaryCard" class="card summary-card hidden">
+        <div class="summary-header">
+          <h2 class="card-title">Last Sync Summary</h2>
+          <time id="summaryTime" class="summary-time"></time>
+        </div>
+        <div class="stats-grid">
+          <div class="stat stat-added">
+            <span id="statAdded" class="stat-val">0</span>
+            <span class="stat-label">Added</span>
+          </div>
+          <div class="stat stat-updated">
+            <span id="statUpdated" class="stat-val">0</span>
+            <span class="stat-label">Updated</span>
+          </div>
+          <div class="stat stat-unchanged">
+            <span id="statUnchanged" class="stat-val">0</span>
+            <span class="stat-label">Unchanged</span>
+          </div>
+          <div class="stat stat-warnings">
+            <span id="statWarnings" class="stat-val">0</span>
+            <span class="stat-label">Warnings</span>
+          </div>
+        </div>
+        <p id="summaryFootnote" class="summary-footnote"></p>
+      </div>
+
+      <!-- Next Reminder Pill -->
+      <div id="nextReminderNote" class="next-reminder-note hidden"></div>
+
+      <!-- Utility Buttons -->
+      <div class="utility-row">
+        <button type="button" id="downloadCsvBtn" class="btn btn-secondary btn-sm">
+          Download CSV Backup
+        </button>
+        <button type="button" id="copyDiagnosticsBtn" class="btn btn-ghost btn-sm">
+          Copy Diagnostics
+        </button>
+      </div>
+      <div id="utilityFeedback" class="toast-inline" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- ===================================================================
+         SETTINGS TAB (3-Step Connection Wizard + Sync Reminders + Region)
+         =================================================================== -->
+    <section id="panelSetup" class="panel hidden" role="tabpanel" aria-labelledby="tabSetupBtn">
+      <p class="wizard-intro">
+        Connect this extension to your own Google Sheet in 3 quick steps. Each field saves automatically as you paste it, so you can safely switch tabs to copy your URL and token.
+      </p>
+
+      <form id="setupForm" novalidate>
+        <!-- Step 1 -->
+        <div class="wizard-step">
+          <div class="step-badge">1</div>
+          <div class="step-body">
+            <label for="inputWebAppUrl" class="field-label">Paste your Google Apps Script Web App URL</label>
+            <input
+              type="url"
+              id="inputWebAppUrl"
+              name="webAppUrl"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              autocomplete="off"
+              spellcheck="false"
+              required
+            >
+            <small class="field-hint">In Apps Script: <strong>Deploy → Manage deployments → Web app URL</strong> (ends in <code>/exec</code>).</small>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="wizard-step">
+          <div class="step-badge">2</div>
+          <div class="step-body">
+            <label for="inputSecretToken" class="field-label">Paste your Secret Token</label>
+            <div class="secret-input-row">
+              <input
+                type="password"
+                id="inputSecretToken"
+                name="secretToken"
+                placeholder="k2s_..."
+                autocomplete="off"
+                spellcheck="false"
+                required
+              >
+              <button type="button" id="toggleTokenVisBtn" class="btn btn-ghost btn-xs" aria-label="Show or hide secret token">Show</button>
+            </div>
+            <small class="field-hint">In Google Sheets: <strong>Kindle Sync → Show Connection Details</strong>.</small>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div class="wizard-step">
+          <div class="step-badge">3</div>
+          <div class="step-body">
+            <span class="field-label">Verify your connection</span>
+            <div class="wizard-actions">
+              <button type="button" id="testConnBtn" class="btn btn-primary">Test Connection</button>
+              <button type="submit" id="saveSetupBtn" class="btn btn-secondary">Save Settings</button>
+            </div>
+            <div id="connFeedback" class="alert hidden" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Schedule & Sync Reminder Settings Card -->
+        <fieldset class="card reminder-settings-card">
+          <legend class="card-title">Schedule &amp; Reminders</legend>
+
+          <!-- Automatic Background Sync (ON by default, 7 days, 1-99 range) -->
+          <label class="toggle-row">
+            <input type="checkbox" id="optAutoSyncEnabled" checked>
+            <span>
+              <strong>Auto-sync in background</strong>
+              <small>Automatically syncs on schedule without opening tabs (on by default)</small>
+            </span>
+          </label>
+
+          <div id="autoSyncControlsGroup" class="schedule-subpanel">
+            <div class="days-input-row">
+              <label for="inputAutoSyncDays" class="field-label">Auto-sync every</label>
+              <div class="days-stepper">
+                <input
+                  type="number"
+                  id="inputAutoSyncDays"
+                  name="autoSyncIntervalDays"
+                  min="1"
+                  max="99"
+                  step="1"
+                  value="7"
+                >
+                <span class="days-unit">days (1–99)</span>
+              </div>
+            </div>
+
+            <div id="autoSyncRetryGroup" class="retry-settings-row">
+              <div class="field-group">
+                <label for="selectAutoSyncMaxRetries" class="field-label">Retry if offline / failed</label>
+                <select id="selectAutoSyncMaxRetries" name="autoSyncMaxRetries">
+                  <option value="0">0 (Do not retry)</option>
+                  <option value="1">1 retry</option>
+                  <option value="2">2 retries</option>
+                  <option value="3" selected>3 retries (default)</option>
+                  <option value="5">5 retries</option>
+                  <option value="10">10 retries</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="selectAutoSyncRetryDelay" class="field-label">Wait between retries</label>
+                <select id="selectAutoSyncRetryDelay" name="autoSyncRetryDelayMinutes">
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60" selected>1 hour (default)</option>
+                  <option value="180">3 hours</option>
+                  <option value="360">6 hours</option>
+                  <option value="720">12 hours</option>
+                </select>
+              </div>
+              <small class="field-hint retry-span-full">Missed syncs while asleep catch up automatically on wake. Auth or token errors pause retries and show a persistent error until cleared.</small>
+            </div>
+          </div>
+
+          <hr class="section-divider">
+
+          <!-- Optional Manual Sync Reminder (OFF by default, 7 days, 1-99 range) -->
+          <label class="toggle-row">
+            <input type="checkbox" id="optReminderEnabled">
+            <span>
+              <strong>Remind me to re-sync</strong>
+              <small>Keeps reminding you until you sync or dismiss until the next cycle (off by default)</small>
+            </span>
+          </label>
+
+          <div id="reminderControlsGroup" class="schedule-subpanel hidden">
+            <div class="days-input-row">
+              <label for="inputReminderDays" class="field-label">Remind me after</label>
+              <div class="days-stepper">
+                <input
+                  type="number"
+                  id="inputReminderDays"
+                  name="reminderIntervalDays"
+                  min="1"
+                  max="99"
+                  step="1"
+                  value="7"
+                >
+                <span class="days-unit">days (1–99)</span>
+              </div>
+            </div>
+
+            <div id="repeatCadenceGroup" class="field-group">
+              <label for="selectReminderRepeat" class="field-label">While overdue, repeat notification</label>
+              <select id="selectReminderRepeat" name="reminderRepeatHours">
+                <option value="24" selected>Daily until synced or dismissed (default)</option>
+                <option value="12">Every 12 hours</option>
+                <option value="72">Every 3 days</option>
+                <option value="0">Toolbar badge &amp; popup banner only</option>
+              </select>
+            </div>
+          </div>
+
+          <p id="reminderSettingsPreview" class="field-hint reminder-preview"></p>
+        </fieldset>
+
+        <!-- Optional Preferences -->
+        <details id="optionalDetails" class="card optional-card">
+          <summary class="card-title">Optional Settings (Amazon Region &amp; Sheet Shortcut)</summary>
+          <div class="optional-fields">
+            <label for="selectAmazonDomain" class="field-label">Amazon Store Domain</label>
+            <select id="selectAmazonDomain" name="amazonDomain">
+              <option value="amazon.com">amazon.com (United States — default)</option>
+              <option value="amazon.co.uk">amazon.co.uk (United Kingdom)</option>
+              <option value="amazon.ca">amazon.ca (Canada)</option>
+              <option value="amazon.de">amazon.de (Germany)</option>
+              <option value="amazon.co.jp">amazon.co.jp (Japan)</option>
+              <option value="amazon.com.au">amazon.com.au (Australia)</option>
+              <option value="amazon.fr">amazon.fr (France)</option>
+              <option value="amazon.es">amazon.es (Spain)</option>
+              <option value="amazon.it">amazon.it (Italy)</option>
+              <option value="amazon.in">amazon.in (India)</option>
+              <option value="amazon.com.br">amazon.com.br (Brazil)</option>
+            </select>
+            <small class="field-hint">Non-US stores will ask your browser for permission to access that regional Amazon domain.</small>
+
+            <label for="inputSheetUrl" class="field-label">Google Sheet URL (optional)</label>
+            <input
+              type="url"
+              id="inputSheetUrl"
+              name="sheetUrl"
+              placeholder="https://docs.google.com/spreadsheets/d/..."
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <small class="field-hint">Adds an <strong>Open My Google Sheet</strong> button to the Sync tab.</small>
+          </div>
+        </details>
+      </form>
+    </section>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

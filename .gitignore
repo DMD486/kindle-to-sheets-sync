@@ -1,0 +1,17 @@
+# Dependencies & local build artifacts
+node_modules/
+dist/releases/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+.vscode/
+.idea/
+
+# Local secrets & backups (never commit user data or credentials)
+.env
+.env.*
+*.csv
+*.bak

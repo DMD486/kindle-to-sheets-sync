@@ -1,0 +1,37 @@
+{
+  "success": true,
+  "GetContentOwnershipData": {
+    "hasMoreItems": false,
+    "numberOfItems": 3,
+    "items": [
+      {
+        "asin": "B08FHBV4ZX",
+        "title": "Project Hail Mary",
+        "authors": ["Andy Weir"],
+        "originType": "Purchase",
+        "status": "Active",
+        "acquiredDate": "2024-03-14",
+        "readStatus": "UNREAD"
+      },
+      {
+        "asin": "B09LIBBY01",
+        "title": "Tomorrow, and Tomorrow, and Tomorrow",
+        "authors": ["Gabrielle Zevin"],
+        "originType": "PublicLibraryLending",
+        "status": "Active",
+        "acquiredDate": "2024-10-01",
+        "readStatus": "UNREAD"
+      },
+      {
+        "asin": "B07RETURN1",
+        "title": "The Midnight Library",
+        "authors": ["Matt Haig"],
+        "originType": "PublicLibraryLending",
+        "status": "Expired",
+        "isLoanExpired": true,
+        "acquiredDate": "2023-11-20",
+        "readStatus": "READ"
+      }
+    ]
+  }
+}
