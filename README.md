@@ -23,12 +23,12 @@ Most Kindle export tools require Node.js, Docker, command-line TLS proxies, paid
 👉 **Step-by-step plain-English instructions:** Follow **[INSTALL_GUIDE.md](./INSTALL_GUIDE.md)** (under 10 minutes from scratch).
 
 ### Easiest Way to Download (No Git Required)
-1. Go to the **[Releases](../../releases/latest)** page on GitHub.
+1. Open the **[Latest Release on GitHub](https://github.com/DMD486/kindle-to-sheets-sync/releases/latest)** and scroll down to **Assets**.
 2. Download the ready-to-load ZIP for your browser + `Code.gs`:
    - **Chrome / Edge / Brave:** `kindle-to-sheets-sync-chrome-v1.4.0.zip`
    - **Firefox:** `kindle-to-sheets-sync-firefox-v1.4.0.zip`
    - **Google Sheets script:** `Code.gs`
-3. Unzip the extension ZIP and follow [INSTALL_GUIDE.md](./INSTALL_GUIDE.md).
+3. Unzip the extension ZIP into a permanent folder and follow **[INSTALL_GUIDE.md](./INSTALL_GUIDE.md)** (which also covers installing on a second computer/browser without redoing Google Sheets).
 
 ### Using the Repository Directly (Unpacked Source & Pre-Built Folders)
 If you download or clone this repository, you have both the uncompiled source (`extension/`) and ready-to-load unpacked builds:
