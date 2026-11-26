@@ -11,6 +11,7 @@ import {
   extractCsrfTokenFromHtml,
   isAllowedMetadataUrl,
   mergeLibraryRecords,
+  normalizeAuthors,
   parseKindleSearchPage,
   parseMycdOwnershipResponse,
   parseStartReadingResponse,
@@ -250,4 +251,53 @@ test('checkAmazonLogin accurately detects signed-in JSON vs HTML/redirect sign-o
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('normalizeAuthors handles Last, First (default), First Last, particles, suffixes, orgs, and co-authors', () => {
+  // Default Last, First mode
+  assert.equal(normalizeAuthors(['Andy Weir']), 'Weir, Andy');
+  assert.equal(normalizeAuthors(['Weir, Andy:']), 'Weir, Andy');
+  assert.equal(normalizeAuthors(['Ursula K. Le Guin']), 'Le Guin, Ursula K.');
+  assert.equal(normalizeAuthors(['Vincent van Gogh']), 'van Gogh, Vincent');
+  assert.equal(normalizeAuthors(['Miguel de la Cruz']), 'de la Cruz, Miguel');
+  assert.equal(normalizeAuthors(['Martin Luther King Jr.']), 'King, Martin Luther, Jr.');
+  assert.equal(normalizeAuthors(['Spencer Johnson, M.D.']), 'Johnson, Spencer, M.D.');
+  assert.equal(normalizeAuthors(['King, Martin Luther, Jr.']), 'King, Martin Luther, Jr.');
+  assert.equal(normalizeAuthors(['García Márquez, Gabriel:']), 'García Márquez, Gabriel');
+
+  // Organizations and single-word names remain untouched
+  assert.equal(normalizeAuthors(['Plato']), 'Plato');
+  assert.equal(normalizeAuthors(['The Economist']), 'The Economist');
+  assert.equal(normalizeAuthors(["O'Reilly Media, Inc."]), "O'Reilly Media, Inc.");
+  assert.equal(normalizeAuthors(['Harvard Business Review']), 'Harvard Business Review');
+
+  // Multiple authors use semicolon separator in Last, First mode
+  assert.equal(
+    normalizeAuthors(['Weir, Andy:', 'Jane Smith']),
+    'Weir, Andy; Smith, Jane'
+  );
+  // Two First Last co-authors packed into a single string
+  assert.equal(
+    normalizeAuthors(['Jane Doe, John Smith']),
+    'Doe, Jane; Smith, John'
+  );
+
+  // First Last mode
+  assert.equal(normalizeAuthors(['Weir, Andy:'], 'first_last'), 'Andy Weir');
+  assert.equal(normalizeAuthors(['Le Guin, Ursula K.'], 'first_last'), 'Ursula K. Le Guin');
+  assert.equal(normalizeAuthors(['King, Martin Luther, Jr.'], 'first_last'), 'Martin Luther King Jr.');
+  assert.equal(normalizeAuthors(['Johnson, Spencer, M.D.'], 'first_last'), 'Spencer Johnson, M.D.');
+  assert.equal(normalizeAuthors(['Weir, Andy:', 'Zevin, Gabrielle:'], 'first_last'), 'Andy Weir, Gabrielle Zevin');
+
+  // As-is mode
+  assert.equal(normalizeAuthors(['Weir, Andy:', 'Will Wight'], 'as_is'), 'Weir, Andy, Will Wight');
+
+  // Merge prefers native Amazon Last, First source when formatting Last, First
+  const merged = mergeLibraryRecords(
+    [{ asin: 'B1', title: '100 Years', rawAuthors: ['Gabriel García Márquez'], origin: 'Purchase', loanStatus: 'Owned', percentageRead: 0 }],
+    [{ asin: 'B1', title: '100 Years', rawAuthors: ['García Márquez, Gabriel:'], origin: 'Purchase', loanStatus: 'Owned', percentageRead: null }],
+    { authorFormat: 'last_first' }
+  );
+  assert.equal(merged[0].authors, 'García Márquez, Gabriel');
+  assert.equal(merged[0].rawAuthors, undefined, 'Internal rawAuthors must be stripped from output');
 });

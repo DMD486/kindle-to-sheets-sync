@@ -22,7 +22,9 @@ import {
   fetchStage3MycdLoans
 } from '../lib/amazon-client.js';
 import {
+  DEFAULT_AUTHOR_FORMAT,
   mergeLibraryRecords,
+  normalizeAuthorFormat,
   sanitizeDiagnosticsLog,
   validateWebAppUrl
 } from '../lib/parsers.js';
@@ -77,6 +79,7 @@ const DEFAULT_SETTINGS = {
   secretToken: '',
   amazonDomain: 'amazon.com',
   sheetUrl: '',
+  authorFormat: DEFAULT_AUTHOR_FORMAT, // 'last_first' (default) | 'first_last' | 'as_is'
   includeProgress: true,
   includeReturnedLoans: true,
   forceFullResync: false,
@@ -975,8 +978,9 @@ async function runSyncPipeline({
       }
     }
 
-    // Merge Stage 1/2 + Stage 3 by ASIN
-    const mergedBooks = mergeLibraryRecords(stage1Books, stage3Books);
+    // Merge Stage 1/2 + Stage 3 by ASIN and normalize authors to user's preferred format
+    const authorFormat = normalizeAuthorFormat(settings?.authorFormat);
+    const mergedBooks = mergeLibraryRecords(stage1Books, stage3Books, { authorFormat });
     const returnedLoanCount = mergedBooks.filter((b) => b.loanStatus === 'Returned Loan').length;
     await appendLog(
       'info',
@@ -1182,6 +1186,7 @@ async function buildSanitizedDiagnostics() {
       generatedAt: new Date().toISOString(),
       config: {
         amazonDomain: settings.amazonDomain,
+        authorFormat: normalizeAuthorFormat(settings.authorFormat),
         hasWebAppUrl: Boolean(settings.webAppUrl),
         hasSecretToken: Boolean(settings.secretToken),
         connectionVerified: Boolean(settings.connectionVerified),

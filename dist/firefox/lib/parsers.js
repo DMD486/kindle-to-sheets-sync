@@ -20,14 +20,26 @@ export const SUPPORTED_AMAZON_DOMAINS = [
   'amazon.com.br'
 ];
 
-/**
- * Normalizes an author list or author string into a clean comma-separated string.
- * Handles Kindle formats like ["Weir, Andy:"] or ["Andy Weir", "Jane Doe"].
- */
-export function normalizeAuthors(rawAuthors) {
-  if (!rawAuthors) return '';
+export const DEFAULT_AUTHOR_FORMAT = 'last_first'; // 'last_first' | 'first_last' | 'as_is'
+
+const AUTHOR_SUFFIX_RE =
+  /^(?:jr\.?|sr\.?|ii|iii|iv|v|vi|phd|ph\.d\.?|md|m\.d\.?|edd|ed\.d\.?|dds|d\.d\.s\.?|dvm|d\.v\.m\.?|esq\.?|cpa|cfa|mba|rn|r\.n\.?|jd|j\.d\.?|do|d\.o\.?)$/i;
+
+const AUTHOR_GENERATIONAL_SUFFIX_RE = /^(?:jr\.?|sr\.?|ii|iii|iv|v|vi)$/i;
+
+const SURNAME_PARTICLES = new Set([
+  'van', 'von', 'de', 'del', 'della', 'di', 'da', 'du', 'la', 'le', 'lo', 'los', 'las',
+  'st', 'st.', 'saint', 'san', 'santa', 'dos', 'das', 'al', 'el', 'bin', 'ibn', 'ben',
+  'ter', 'ten', 'der', 'den', 'op', 'te', 'het', 'mc', 'mac'
+]);
+
+const ORGANIZATION_AUTHOR_RE =
+  /\b(?:inc\.?|llc|l\.l\.c\.?|ltd\.?|corp\.?|co\.?|company|press|publishing|publishers?|publications?|books|editors?|editorial|staff|team|group|studio|studios|media|university|college|institute|association|foundation|society|council|department|committee|commission|center|centre|museum|library|review|magazine|journal|times|chronicle|digest|almanac|guides?|works|labs|research|academy|bureau|agency|national|american|international)\b/i;
+
+function extractRawAuthorList(rawAuthors) {
+  if (!rawAuthors) return [];
   const list = Array.isArray(rawAuthors) ? rawAuthors : [rawAuthors];
-  const cleaned = list
+  return list
     .map((entry) => {
       if (typeof entry === 'string') {
         return entry.replace(/:+$/, '').trim();
@@ -38,7 +50,150 @@ export function normalizeAuthors(rawAuthors) {
       return '';
     })
     .filter(Boolean);
-  return cleaned.join(', ');
+}
+
+function isOrganizationOrSingleName(name) {
+  if (!name) return true;
+  if (!/\s/.test(name) && !name.includes(',')) return true; // Single-word pen name (e.g. "Plato")
+  if (/^the\s+/i.test(name)) return true; // e.g. "The Economist"
+  if (ORGANIZATION_AUTHOR_RE.test(name)) return true;
+  return false;
+}
+
+/**
+ * Splits a "First [Middle...] Last [Suffix]" string into `{ first, last, suffixes }`,
+ * honoring generational/academic suffixes and multi-word surname particles.
+ */
+function splitFirstLastAuthor(name) {
+  const tokens = name.split(/\s+/).filter(Boolean);
+  const suffixes = [];
+
+  while (tokens.length > 2 && AUTHOR_SUFFIX_RE.test(tokens[tokens.length - 1])) {
+    suffixes.unshift(tokens.pop());
+  }
+
+  if (tokens.length < 2) {
+    return { first: name, last: '', suffixes };
+  }
+
+  let surnameStart = tokens.length - 1;
+  while (surnameStart > 1) {
+    const prev = tokens[surnameStart - 1].toLowerCase();
+    if (SURNAME_PARTICLES.has(prev)) {
+      surnameStart--;
+    } else {
+      break;
+    }
+  }
+
+  return {
+    first: tokens.slice(0, surnameStart).join(' '),
+    last: tokens.slice(surnameStart).join(' '),
+    suffixes
+  };
+}
+
+function startsWithSurnameParticle(text) {
+  const firstWord = String(text || '').trim().split(/\s+/)[0]?.toLowerCase() || '';
+  return SURNAME_PARTICLES.has(firstWord);
+}
+
+function formatSingleAuthor(rawName, mode = DEFAULT_AUTHOR_FORMAT) {
+  const name = String(rawName || '').replace(/:+$/, '').trim();
+  if (!name) return '';
+  if (mode === 'as_is') return name;
+  if (isOrganizationOrSingleName(name)) return name;
+
+  if (name.includes(',')) {
+    const parts = name.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 1) return parts[0];
+
+    // Case 1: "First Last, Suffix" (e.g. "Spencer Johnson, M.D." or "Martin Luther King, Jr.")
+    if (parts.length === 2 && AUTHOR_SUFFIX_RE.test(parts[1]) && /\s/.test(parts[0])) {
+      if (mode === 'first_last') {
+        return AUTHOR_GENERATIONAL_SUFFIX_RE.test(parts[1])
+          ? `${parts[0]} ${parts[1]}`
+          : `${parts[0]}, ${parts[1]}`;
+      }
+      const { first, last } = splitFirstLastAuthor(parts[0]);
+      return last ? `${last}, ${first}, ${parts[1]}` : name;
+    }
+
+    // Case 2: "Last, First, Suffix" (e.g. "King, Martin Luther, Jr.")
+    if (parts.length === 3 && AUTHOR_SUFFIX_RE.test(parts[2])) {
+      if (mode === 'last_first') {
+        return `${parts[0]}, ${parts[1]}, ${parts[2]}`;
+      }
+      const base = `${parts[1]} ${parts[0]}`;
+      return AUTHOR_GENERATIONAL_SUFFIX_RE.test(parts[2])
+        ? `${base} ${parts[2]}`
+        : `${base}, ${parts[2]}`;
+    }
+
+    // Case 3: "Last, First" (standard Amazon catalog format)
+    if (parts.length === 2) {
+      const part0Words = parts[0].split(/\s+/).filter(Boolean);
+      const part1Words = parts[1].split(/\s+/).filter(Boolean);
+      // Guard: if a publisher jammed two "First Last" co-authors into one string ("Jane Doe, John Smith")
+      const looksLikeTwoFirstLastAuthors =
+        part0Words.length >= 2 &&
+        part1Words.length >= 2 &&
+        !startsWithSurnameParticle(parts[0]) &&
+        !/^[A-Z]\.?$/.test(part1Words[part1Words.length - 1]);
+
+      if (looksLikeTwoFirstLastAuthors) {
+        const formattedPair = parts.map((p) => formatSingleAuthor(p, mode));
+        return formattedPair.join(mode === 'last_first' ? '; ' : ', ');
+      }
+
+      if (mode === 'last_first') {
+        return `${parts[0]}, ${parts[1]}`;
+      }
+      return `${parts[1]} ${parts[0]}`;
+    }
+
+    // 3+ non-suffix comma parts: preserve as-is
+    return parts.join(', ');
+  }
+
+  // No comma -> already "First [Middle...] Last [Suffix]"
+  if (mode === 'first_last') {
+    return name;
+  }
+
+  // Convert "First Last" -> "Last, First[, Suffix]"
+  const { first, last, suffixes } = splitFirstLastAuthor(name);
+  if (!last) return name;
+  return suffixes.length > 0
+    ? `${last}, ${first}, ${suffixes.join(' ')}`
+    : `${last}, ${first}`;
+}
+
+export function normalizeAuthorFormat(raw) {
+  if (raw === 'first_last' || raw === 'as_is' || raw === 'last_first') {
+    return raw;
+  }
+  return DEFAULT_AUTHOR_FORMAT;
+}
+
+/**
+ * Normalizes an author list or author string into a clean formatted string.
+ * Supports:
+ *   - 'last_first' (default): "Weir, Andy; Smith, Jane"
+ *   - 'first_last':           "Andy Weir, Jane Smith"
+ *   - 'as_is':                Amazon's original order (trailing colons stripped)
+ */
+export function normalizeAuthors(rawAuthors, authorFormat = DEFAULT_AUTHOR_FORMAT) {
+  const mode = normalizeAuthorFormat(authorFormat);
+  const rawList = extractRawAuthorList(rawAuthors);
+  if (rawList.length === 0) return '';
+
+  const formatted = rawList
+    .map((entry) => formatSingleAuthor(entry, mode))
+    .filter(Boolean);
+
+  const separator = mode === 'last_first' ? '; ' : ', ';
+  return formatted.join(separator);
 }
 
 /**
@@ -155,10 +310,13 @@ export function parseKindleSearchPage(json) {
       true
     );
 
+    const rawAuthors = extractRawAuthorList(item?.authors);
+
     items.push({
       asin,
       title: String(item?.title || '').trim(),
-      authors: normalizeAuthors(item?.authors),
+      authors: normalizeAuthors(rawAuthors, DEFAULT_AUTHOR_FORMAT),
+      rawAuthors,
       origin,
       loanStatus,
       percentageRead,
@@ -412,10 +570,13 @@ export function parseMycdOwnershipResponse(json) {
       true
     );
 
+    const rawAuthors = extractRawAuthorList(item?.authors || item?.author);
+
     items.push({
       asin,
       title: String(item?.title || item?.productTitle || '').trim(),
-      authors: normalizeAuthors(item?.authors || item?.author),
+      authors: normalizeAuthors(rawAuthors, DEFAULT_AUTHOR_FORMAT),
+      rawAuthors,
       origin,
       loanStatus,
       percentageRead: null, // MYCD does not return reading percentage
@@ -434,37 +595,66 @@ export function parseMycdOwnershipResponse(json) {
   return { items, hasMore, totalCount };
 }
 
+function hasNativeLastFirst(rawList) {
+  return Array.isArray(rawList) && rawList.some((a) => String(a).includes(','));
+}
+
+function choosePreferredRawAuthors(existingRaw, histRaw, authorFormat) {
+  const a = Array.isArray(existingRaw) && existingRaw.length > 0 ? existingRaw : null;
+  const b = Array.isArray(histRaw) && histRaw.length > 0 ? histRaw : null;
+  if (!a) return b || [];
+  if (!b) return a;
+
+  // Prefer whichever Amazon source already matches the user's target format
+  if (authorFormat === 'last_first') {
+    if (hasNativeLastFirst(a)) return a;
+    if (hasNativeLastFirst(b)) return b;
+  } else if (authorFormat === 'first_last') {
+    if (!hasNativeLastFirst(b)) return b;
+    if (!hasNativeLastFirst(a)) return a;
+  }
+  return a;
+}
+
 /**
  * Merges Stage 1/2 (active Cloud Reader library + progress) with Stage 3
- * (MYCD ownership + historical/returned library loans) by ASIN.
+ * (MYCD ownership + historical/returned library loans) by ASIN, and formats
+ * author names consistently according to `authorFormat` (default: 'last_first').
  */
-export function mergeLibraryRecords(stage1Books = [], stage3Books = []) {
+export function mergeLibraryRecords(stage1Books = [], stage3Books = [], options = {}) {
+  const authorFormat = normalizeAuthorFormat(options?.authorFormat);
   const byAsin = new Map();
 
   for (const book of stage1Books) {
     if (!book?.asin) continue;
-    byAsin.set(book.asin, { ...book });
+    const rawAuthors = Array.isArray(book.rawAuthors)
+      ? book.rawAuthors
+      : extractRawAuthorList(book.authors);
+    byAsin.set(book.asin, { ...book, rawAuthors });
   }
 
   for (const hist of stage3Books) {
     if (!hist?.asin) continue;
+    const histRawAuthors = Array.isArray(hist.rawAuthors)
+      ? hist.rawAuthors
+      : extractRawAuthorList(hist.authors);
     const existing = byAsin.get(hist.asin);
 
     if (existing) {
-      // Active book already present in Cloud Reader — enrich missing metadata (especially acquiredDate)
+      const preferredRaw = choosePreferredRawAuthors(existing.rawAuthors, histRawAuthors, authorFormat);
       byAsin.set(hist.asin, {
         ...existing,
         title: existing.title || hist.title,
-        authors: existing.authors || hist.authors,
+        rawAuthors: preferredRaw,
         acquiredDate: existing.acquiredDate || hist.acquiredDate,
         origin: hist.origin === 'Library Loan' ? 'Library Loan' : existing.origin,
         isRead: Boolean(existing.isRead || hist.isRead)
       });
     } else {
-      // Absent from Cloud Reader (e.g. returned Libby/OverDrive loan or archived purchase)
       const isLibrary = hist.origin === 'Library Loan';
       byAsin.set(hist.asin, {
         ...hist,
+        rawAuthors: histRawAuthors,
         origin: isLibrary ? 'Library Loan' : hist.origin,
         loanStatus: isLibrary ? 'Returned Loan' : hist.loanStatus,
         percentageRead: null // Preserve any prior sheet progress via GAS monotonic guard
@@ -472,7 +662,13 @@ export function mergeLibraryRecords(stage1Books = [], stage3Books = []) {
     }
   }
 
-  return Array.from(byAsin.values());
+  return Array.from(byAsin.values()).map((entry) => {
+    const { rawAuthors, ...rest } = entry;
+    return {
+      ...rest,
+      authors: normalizeAuthors(rawAuthors, authorFormat)
+    };
+  });
 }
 
 /**

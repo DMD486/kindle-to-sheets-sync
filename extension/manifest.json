@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kindle-to-Sheets Sync",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Export your Amazon Kindle library—including reading progress and active or returned Libby/OverDrive library loans—directly into your own Google Sheet.",
   "permissions": [
     "storage",

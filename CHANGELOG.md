@@ -2,6 +2,17 @@
 
 All notable changes to **Kindle-to-Sheets Sync** are documented in this file.
 
+## [1.6.0] — Smart Author Name Normalization (`Last, First` Default)
+
+### Browser Extension
+- **Configurable Author Name Format (Settings → Library Formatting):**
+  - **`Last, First` (default):** Standardizes mixed Amazon author formats into consistent sortable `"Last, First"` format (e.g., `"Weir, Andy"`), using `; ` between co-authors (`"Weir, Andy; Smith, Jane"`).
+  - **`First Last`:** Standardizes all authors to `"First Last"` (e.g., `"Andy Weir"`).
+  - **`As returned by Amazon`:** Keeps Amazon's original strings with only trailing colons stripped.
+- **Smart Edge-Case Handling:**
+  - Preserves Amazon's native `"Last, First"` format whenever provided by Stage 1 or Stage 3 (accurately keeping double surnames like `"García Márquez, Gabriel"`).
+  - Recognizes multi-word surname particles (`Le Guin`, `van Gogh`, `de la Cruz`, `du Maurier`, `St. Clair`, etc.), generational/academic suffixes (`Jr.`, `Sr.`, `III`, `M.D.`, `PhD`), single-word pen names (`Plato`), and organizations (`The Economist`, `O'Reilly Media, Inc.`, `Harvard Business Review`).
+
 ## [1.5.0] — Verify Amazon Sign-In in Test Connection
 
 ### Browser Extension

@@ -5,7 +5,12 @@
  * chrome.storage.local (no inline handlers, no eval).
  */
 
-import { booksToCsv, validateWebAppUrl } from '../lib/parsers.js';
+import {
+  DEFAULT_AUTHOR_FORMAT,
+  booksToCsv,
+  normalizeAuthorFormat,
+  validateWebAppUrl
+} from '../lib/parsers.js';
 import {
   DEFAULT_AUTO_SYNC_INTERVAL_DAYS,
   DEFAULT_AUTO_SYNC_MAX_RETRIES,
@@ -98,6 +103,7 @@ const dom = {
   connFeedback: document.getElementById('connFeedback'),
   optionalDetails: document.getElementById('optionalDetails'),
   selectAmazonDomain: document.getElementById('selectAmazonDomain'),
+  selectAuthorFormat: document.getElementById('selectAuthorFormat'),
   inputSheetUrl: document.getElementById('inputSheetUrl'),
 
   // Schedule & reminder settings
@@ -218,6 +224,11 @@ function bindEvents() {
     void savePartialSettings({ sheetUrl: dom.inputSheetUrl.value.trim() });
   });
   dom.selectAmazonDomain.addEventListener('change', handleAmazonDomainChange);
+  dom.selectAuthorFormat.addEventListener('change', () => {
+    void savePartialSettings({
+      authorFormat: normalizeAuthorFormat(dom.selectAuthorFormat.value)
+    });
+  });
   dom.optionalDetails?.addEventListener('toggle', () => {
     void savePartialSettings({ optionalSectionOpen: dom.optionalDetails.open });
   });
@@ -317,6 +328,9 @@ function populateFormFromSettings(settings) {
   setInputValueSafely(dom.inputSheetUrl, settings.sheetUrl || '');
   if (document.activeElement !== dom.selectAmazonDomain) {
     dom.selectAmazonDomain.value = settings.amazonDomain || 'amazon.com';
+  }
+  if (document.activeElement !== dom.selectAuthorFormat) {
+    dom.selectAuthorFormat.value = normalizeAuthorFormat(settings.authorFormat ?? DEFAULT_AUTHOR_FORMAT);
   }
   if (dom.optionalDetails) {
     const shouldBeOpen =
@@ -628,6 +642,7 @@ function readSetupFormValues() {
     webAppUrl: dom.inputWebAppUrl.value.trim(),
     secretToken: dom.inputSecretToken.value.trim(),
     amazonDomain: dom.selectAmazonDomain.value || 'amazon.com',
+    authorFormat: normalizeAuthorFormat(dom.selectAuthorFormat.value),
     sheetUrl: dom.inputSheetUrl.value.trim(),
     ...readReminderFormValues()
   };
@@ -723,6 +738,7 @@ async function handleSaveSetupSubmit(event) {
     webAppUrl: urlCheck.url,
     secretToken: values.secretToken,
     amazonDomain: values.amazonDomain,
+    authorFormat: values.authorFormat,
     sheetUrl: values.sheetUrl,
     autoSyncEnabled: values.autoSyncEnabled,
     autoSyncIntervalDays: values.autoSyncIntervalDays,
@@ -783,6 +799,7 @@ async function handleTestConnectionClick() {
         webAppUrl: urlCheck.url,
         secretToken: values.secretToken,
         amazonDomain: values.amazonDomain,
+        authorFormat: values.authorFormat,
         sheetUrl: isValidHttpUrl(values.sheetUrl) ? values.sheetUrl : '',
         autoSyncEnabled: values.autoSyncEnabled,
         autoSyncIntervalDays: values.autoSyncIntervalDays,

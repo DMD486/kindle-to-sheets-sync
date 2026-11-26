@@ -350,6 +350,20 @@
           <p id="reminderSettingsPreview" class="field-hint reminder-preview"></p>
         </fieldset>
 
+        <!-- Library Formatting Card -->
+        <fieldset class="card reminder-settings-card">
+          <legend class="card-title">Library Formatting</legend>
+          <div class="field-group">
+            <label for="selectAuthorFormat" class="field-label">Author name format</label>
+            <select id="selectAuthorFormat" name="authorFormat">
+              <option value="last_first" selected>Last, First — e.g. Weir, Andy (default)</option>
+              <option value="first_last">First Last — e.g. Andy Weir</option>
+              <option value="as_is">As returned by Amazon (unmodified)</option>
+            </select>
+            <small class="field-hint">Normalizes mixed Amazon author formats cleanly (preserves suffixes like Jr./M.D., multi-word surnames like Le Guin, and organizations).</small>
+          </div>
+        </fieldset>
+
         <!-- Optional Preferences -->
         <details id="optionalDetails" class="card optional-card">
           <summary class="card-title">Optional Settings (Amazon Region &amp; Sheet Shortcut)</summary>
