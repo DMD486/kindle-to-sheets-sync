@@ -16,6 +16,7 @@
 import {
   AmazonAuthError,
   SyncCancelledError,
+  checkAmazonLogin,
   fetchStage1Library,
   fetchStage2Progress,
   fetchStage3MycdLoans
@@ -766,19 +767,48 @@ async function handleClearPersistentError() {
 // Command Handlers
 // ============================================================================
 
-async function handleTestConnection({ webAppUrl, secretToken }) {
+async function runSheetPingSafe(webAppUrl, secretToken) {
   try {
     const data = await testConnection(webAppUrl, secretToken);
+    return { ok: true, data };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+async function handleTestConnection({ webAppUrl, secretToken, amazonDomain }) {
+  const settings = await getSettings();
+  const domain = amazonDomain || settings.amazonDomain || 'amazon.com';
+
+  // Verify Google Sheet Web App AND Amazon Kindle Cloud Reader login in parallel
+  const [sheetOutcome, amazonStatus] = await Promise.all([
+    runSheetPingSafe(webAppUrl, secretToken),
+    checkAmazonLogin(domain)
+  ]);
+
+  if (sheetOutcome.ok) {
     await appendLog(
       'info',
       'setup',
-      `Connection test passed: sheet="${data.sheetName}", books=${data.bookCount}, manual=${data.manualCount || 0}`
+      `Connection test: sheet="${sheetOutcome.data.sheetName}" (books=${sheetOutcome.data.bookCount}), amazonSignedIn=${amazonStatus.signedIn} (${domain})`
     );
-    return { ok: true, data };
-  } catch (err) {
-    await appendLog('error', 'setup', `Connection test failed: ${err?.message || err}`);
-    return { ok: false, error: err?.message || String(err) };
+    return {
+      ok: true,
+      data: sheetOutcome.data,
+      amazon: amazonStatus
+    };
   }
+
+  await appendLog(
+    'error',
+    'setup',
+    `Connection test failed: ${sheetOutcome.error} (amazonSignedIn=${amazonStatus.signedIn})`
+  );
+  return {
+    ok: false,
+    error: sheetOutcome.error,
+    amazon: amazonStatus
+  };
 }
 
 async function handleCancelSync() {

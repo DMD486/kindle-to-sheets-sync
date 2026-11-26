@@ -633,9 +633,28 @@ function readSetupFormValues() {
   };
 }
 
-function showConnFeedback(type, message) {
+function showConnFeedback(type, message, { loginUrl = null } = {}) {
   dom.connFeedback.className = `alert alert-${type}`;
-  dom.connFeedback.textContent = message;
+  dom.connFeedback.textContent = '';
+
+  const lines = Array.isArray(message) ? message : [message];
+  for (const line of lines) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    dom.connFeedback.appendChild(p);
+  }
+
+  if (loginUrl) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-primary btn-sm';
+    btn.textContent = 'Open Kindle Cloud Reader & Sign In';
+    btn.addEventListener('click', async () => {
+      await chrome.tabs.create({ url: loginUrl });
+    });
+    dom.connFeedback.appendChild(btn);
+  }
+
   dom.connFeedback.classList.remove('hidden');
 }
 
@@ -745,16 +764,19 @@ async function handleTestConnectionClick() {
 
   dom.testConnBtn.disabled = true;
   dom.testConnBtn.textContent = 'Testing...';
-  showConnFeedback('info', 'Connecting to your Google Apps Script Web App...');
+  showConnFeedback('info', `Testing Google Sheet and Amazon (read.${values.amazonDomain}) sign-in...`);
 
   try {
     const response = await chrome.runtime.sendMessage({
       type: 'TEST_CONNECTION',
       payload: {
         webAppUrl: urlCheck.url,
-        secretToken: values.secretToken
+        secretToken: values.secretToken,
+        amazonDomain: values.amazonDomain
       }
     });
+
+    const amazon = response?.amazon || null;
 
     if (response?.ok) {
       await savePartialSettings({
@@ -763,6 +785,9 @@ async function handleTestConnectionClick() {
         amazonDomain: values.amazonDomain,
         sheetUrl: isValidHttpUrl(values.sheetUrl) ? values.sheetUrl : '',
         autoSyncEnabled: values.autoSyncEnabled,
+        autoSyncIntervalDays: values.autoSyncIntervalDays,
+        autoSyncMaxRetries: values.autoSyncMaxRetries,
+        autoSyncRetryDelayMinutes: values.autoSyncRetryDelayMinutes,
         reminderEnabled: values.reminderEnabled,
         reminderIntervalDays: values.reminderIntervalDays,
         reminderRepeatHours: values.reminderRepeatHours,
@@ -770,13 +795,36 @@ async function handleTestConnectionClick() {
       });
       const count = response.data?.bookCount ?? 0;
       const sheetName = response.data?.sheetName || 'Library';
-      showConnFeedback(
-        'success',
-        `Connected! Found "${sheetName}" tab (${count} synced books). You are ready to switch to the Sync tab.`
-      );
+
+      if (amazon && !amazon.signedIn) {
+        showConnFeedback(
+          'warn',
+          [
+            `✓ Google Sheet connected ("${sheetName}" tab, ${count} synced books).`,
+            `⚠ Amazon Kindle not signed in (${amazon.reason || `read.${values.amazonDomain}`}). Sign in below, then test again or switch to the Sync tab.`
+          ],
+          { loginUrl: amazon.loginUrl || `https://read.${values.amazonDomain}` }
+        );
+      } else {
+        showConnFeedback('success', [
+          `✓ Google Sheet connected ("${sheetName}" tab, ${count} synced books).`,
+          `✓ Amazon Kindle signed in (read.${values.amazonDomain}).`,
+          'You are ready to switch to the Sync tab!'
+        ]);
+      }
     } else {
       await savePartialSettings({ connectionVerified: false });
-      showConnFeedback('error', response?.error || 'Could not connect to Google Apps Script.');
+      const lines = [`✕ Google Sheet: ${response?.error || 'Could not connect to Google Apps Script.'}`];
+      let loginUrl = null;
+      if (amazon) {
+        if (amazon.signedIn) {
+          lines.push(`✓ Amazon Kindle signed in (read.${values.amazonDomain}).`);
+        } else {
+          lines.push(`⚠ Amazon Kindle: ${amazon.reason || `Not signed in on read.${values.amazonDomain}`}.`);
+          loginUrl = amazon.loginUrl || `https://read.${values.amazonDomain}`;
+        }
+      }
+      showConnFeedback('error', lines, { loginUrl });
     }
   } catch (err) {
     showConnFeedback('error', err?.message || 'Connection test failed.');

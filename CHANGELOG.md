@@ -2,6 +2,12 @@
 
 All notable changes to **Kindle-to-Sheets Sync** are documented in this file.
 
+## [1.5.0] — Verify Amazon Sign-In in Test Connection
+
+### Browser Extension
+- **Full End-to-End Test Connection:** Clicking **Test Connection** in **Settings** now checks **both** your Google Sheet Apps Script Web App **and** whether you are currently signed in to Amazon Kindle Cloud Reader (`read.<domain>`) in parallel.
+- **Actionable Sign-In Prompt:** If Google Sheets connects but you aren't signed in to Amazon yet, Settings displays a clear two-line status summary with a one-click **Open Kindle Cloud Reader & Sign In** button right inside the feedback banner.
+
 ## [1.4.0] — Initial Public Release
 
 ### Browser Extension (Chrome, Edge, Brave, Firefox — Manifest V3)

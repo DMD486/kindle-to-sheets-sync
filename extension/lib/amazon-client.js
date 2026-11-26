@@ -67,6 +67,74 @@ function isSignInUrl(url) {
 }
 
 /**
+ * Lightweight check verifying whether the user is currently signed into
+ * Kindle Cloud Reader (`read.<domain>`), using existing browser cookies.
+ */
+export async function checkAmazonLogin(domain = 'amazon.com') {
+  const loginUrl = `https://read.${domain}`;
+  const url = `${loginUrl}/kindle-library/search?query=&libraryType=BOOKS&sortType=recency&resourceType=EBOOK&querySize=1`;
+
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+      redirect: 'follow',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json, text/plain, */*'
+      }
+    });
+
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.redirected && isSignInUrl(response.url)) ||
+      contentType.includes('text/html')
+    ) {
+      return {
+        signedIn: false,
+        domain,
+        loginUrl,
+        reason: `Not signed in on read.${domain}`
+      };
+    }
+
+    if (!response.ok) {
+      return {
+        signedIn: false,
+        domain,
+        loginUrl,
+        reason: `read.${domain} returned HTTP ${response.status}`
+      };
+    }
+
+    const json = await response.json().catch(() => null);
+    if (!json || typeof json !== 'object') {
+      return {
+        signedIn: false,
+        domain,
+        loginUrl,
+        reason: `Unexpected response from read.${domain} (sign in required)`
+      };
+    }
+
+    return {
+      signedIn: true,
+      domain,
+      loginUrl
+    };
+  } catch (err) {
+    return {
+      signedIn: false,
+      domain,
+      loginUrl,
+      reason: err?.message || `Could not reach read.${domain}`
+    };
+  }
+}
+
+/**
  * Performs fetch() with exponential backoff on HTTP 429 / 503.
  */
 async function fetchWithBackoff(url, fetchOptions = {}, { signal, log } = {}) {

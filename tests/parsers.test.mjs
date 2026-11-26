@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkAmazonLogin } from '../extension/lib/amazon-client.js';
 import {
   booksToCsv,
   computePercentageRead,
@@ -203,4 +204,50 @@ test('CSV export, Web App URL validator, and diagnostics sanitizer behave safely
   assert.equal(isAllowedMetadataUrl('http://k4wyjmetadata.s3.amazonaws.com/insecure'), false);
   assert.equal(isAllowedMetadataUrl('https://evil.example.com/YJmetadata.jsonp'), false);
   assert.equal(isAllowedMetadataUrl('http://127.0.0.1:8080/internal'), false);
+});
+
+test('checkAmazonLogin accurately detects signed-in JSON vs HTML/redirect sign-out', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // Signed-in response
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      redirected: false,
+      url: 'https://read.amazon.com/kindle-library/search?querySize=1',
+      headers: { get: () => 'application/json' },
+      json: async () => ({ itemsList: [] })
+    });
+    const signedIn = await checkAmazonLogin('amazon.com');
+    assert.equal(signedIn.signedIn, true);
+    assert.equal(signedIn.loginUrl, 'https://read.amazon.com');
+
+    // Signed-out HTML sign-in redirect
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      redirected: true,
+      url: 'https://www.amazon.com/ap/signin?openid.ns=...',
+      headers: { get: () => 'text/html; charset=utf-8' },
+      json: async () => { throw new Error('not json'); }
+    });
+    const signedOut = await checkAmazonLogin('amazon.com');
+    assert.equal(signedOut.signedIn, false);
+    assert.match(signedOut.reason, /Not signed in/i);
+
+    // HTTP 401 unauthorized
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 401,
+      redirected: false,
+      url: 'https://read.amazon.com/kindle-library/search?querySize=1',
+      headers: { get: () => 'application/json' },
+      json: async () => ({})
+    });
+    const unauth = await checkAmazonLogin('amazon.co.uk');
+    assert.equal(unauth.signedIn, false);
+    assert.equal(unauth.loginUrl, 'https://read.amazon.co.uk');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
